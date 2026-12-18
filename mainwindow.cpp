@@ -46,6 +46,7 @@
 
 #include "about.h"
 #include "packagemanager.h"
+#include "legacyschedule.h"
 #include "usernameutils.h"
 
 extern const QString starting_home;
@@ -423,7 +424,7 @@ QString MainWindow::cronEntryPath(const QString &period, bool forWrite) const
     const QString suffix = userCronSuffix(ui->comboUserClean->currentText());
 
     if (suffix.isEmpty()) {
-        return base;
+        return {};
     }
 
     const QString candidate = base + suffix;
@@ -441,7 +442,7 @@ QString MainWindow::cronEntryPath(const QString &period, bool forWrite) const
     }
 
     const bool selectedIsCurrent = (ui->comboUserClean->currentText() == currentUser);
-    return selectedIsCurrent ? base : candidate;
+    return selectedIsCurrent && isGeneratedLegacySchedule(base, period == "@reboot") ? base : candidate;
 }
 
 QString MainWindow::scriptFileBase() const
@@ -455,7 +456,7 @@ QString MainWindow::scriptFilePath(bool forWrite) const
     const QString suffix = currentUserSuffix();
 
     if (suffix.isEmpty()) {
-        return base;
+        return {};
     }
 
     const QString candidate = base + suffix;
@@ -468,7 +469,7 @@ QString MainWindow::scriptFilePath(bool forWrite) const
     }
 
     const bool selectedIsCurrent = (ui->comboUserClean->currentText() == currentUser);
-    return selectedIsCurrent ? base : candidate;
+    return selectedIsCurrent && isGeneratedLegacySchedule(base) ? base : candidate;
 }
 
 QString MainWindow::systemScriptPath() const
@@ -1298,11 +1299,11 @@ void MainWindow::pushApply_clicked()
     if (selectedUser == currentUser) {
         for (const QString &period : allPeriods) {
             const QString base = cronEntryBase(period);
-            if (QFile::exists(base)) {
+            if (isGeneratedLegacySchedule(base, period == "@reboot")) {
                 legacyPeriods << period;
             }
         }
-        legacyRebootScript = QFile::exists(scriptFileBase());
+        legacyRebootScript = isGeneratedLegacySchedule(scriptFileBase());
     }
     bool scheduleCleanupFailed = false;
     auto clearCron = [&](const QString &period) {

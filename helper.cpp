@@ -43,6 +43,7 @@
 #include "helperlib.h"
 #include "helperdeadline.h"
 #include "packagemanager.h"
+#include "legacyschedule.h"
 #include "usernameutils.h"
 
 namespace
@@ -395,6 +396,10 @@ struct ProcessResult
     }
 
     if (user.isEmpty()) {
+        const bool rebootEntry = kind == "cron" && args.at(1) == "@reboot";
+        if (!isGeneratedLegacySchedule(base, rebootEntry)) {
+            return 0;
+        }
         return removeScheduleFileIfPresent(base) ? 0 : 1;
     }
     if (!lookupUser(user)) {

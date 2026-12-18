@@ -40,6 +40,7 @@
 #include "../helperdeadline.h"
 #include "../mainwindow.h"
 #include "../packagemanager.h"
+#include "../legacyschedule.h"
 #include "../usernameutils.h"
 
 class TestUtils : public QObject
@@ -75,6 +76,7 @@ private slots:
     void testLookupUser_Empty();
     void testValidUserNameSyntax_data();
     void testValidUserNameSyntax();
+    void testLegacySchedule();
     void testUserScheduleFileId();
     void testCronNamesRunParts();
 
@@ -360,6 +362,34 @@ void TestUtils::testValidUserNameSyntax()
     QFETCH(QString, user);
     QFETCH(bool, expected);
     QCOMPARE(validUserNameSyntax(user), expected);
+}
+
+void TestUtils::testLegacySchedule()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString path = dir.filePath("mx-cleanup");
+    auto write = [&](const QByteArray &data) {
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        QCOMPARE(file.write(data), data.size());
+    };
+    QVERIFY(!isGeneratedLegacySchedule(path));
+    write("#!/bin/sh\n# This file was created by MX Cleanup locally\n");
+    QVERIFY(!isGeneratedLegacySchedule(path));
+    write(generateUserScript(ScheduleOptions {}).toUtf8());
+    QVERIFY(isGeneratedLegacySchedule(path));
+    QVERIFY(!isGeneratedLegacySchedule(path, true));
+    const auto link = path + ".link";
+    QVERIFY(QFile::link(path, link));
+    QVERIFY(!isGeneratedLegacySchedule(link));
+
+    const QByteArray reboot = "@reboot root /usr/bin/mx-cleanup-script\n";
+    write(reboot);
+    QVERIFY(isGeneratedLegacySchedule(path, true));
+    QVERIFY(!isGeneratedLegacySchedule(path));
+    write(reboot + "@daily root /usr/local/bin/report\n");
+    QVERIFY(!isGeneratedLegacySchedule(path, true));
 }
 
 void TestUtils::testUserScheduleFileId()
