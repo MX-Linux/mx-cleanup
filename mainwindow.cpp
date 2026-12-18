@@ -46,6 +46,7 @@
 
 #include "about.h"
 #include "packagemanager.h"
+#include "cacheusage.h"
 #include "legacyschedule.h"
 #include "usernameutils.h"
 
@@ -1061,14 +1062,14 @@ void MainWindow::pushApply_clicked()
         const QString cachePath = QString("/home/%1/.cache").arg(selectedUser);
         QString period = cacheDays > 0 ? QString(" -atime +%1 -mtime +%1").arg(cacheDays) : QString();
         QString findCmd = QString("find /home/%1/.cache -mindepth 1 ! -path '/home/%1/.cache/thumbnails*'%2 -type f "
-                                  "-printf '%k\\n'")
-                              .arg(selectedUser, period);
+                                  "-printf '%3'")
+                              .arg(selectedUser, period, cacheUsageFormat);
         quint64 cacheKiB {};
         if (elevate) {
             cacheKiB = sumKiB(
                 helperOut({"clean-cache", "size", selectedUser, cacheDaysArg}, QuietMode::Yes, kDiskScanTimeoutMs));
         } else {
-            cacheKiB = sumKiB(cmdOut(findCmd, QuietMode::No, nullptr, kDiskScanTimeoutMs));
+            cacheKiB = reclaimableCacheKiB(cmdOut(findCmd, QuietMode::No, nullptr, kDiskScanTimeoutMs));
         }
 
         scheduleOpts << "--cache" << cacheDaysArg;
@@ -1111,8 +1112,8 @@ void MainWindow::pushApply_clicked()
         const QString thumbsDaysArg = QString::number(thumbsDays);
         const QString thumbsPath = QString("/home/%1/.cache/thumbnails").arg(selectedUser);
         QString period = thumbsDays > 0 ? QString(" -atime +%1 -mtime +%1").arg(thumbsDays) : QString();
-        QString findThumbsCmd = QString("find /home/%1/.cache/thumbnails -type f%2 -printf '%k\\n'")
-                                    .arg(selectedUser, period);
+        QString findThumbsCmd = QString("find /home/%1/.cache/thumbnails -type f%2 -printf '%3'")
+                                    .arg(selectedUser, period, cacheUsageFormat);
         QString thumbsDeleteCmd = QString("find /home/%1/.cache/thumbnails -type f%2 -delete 2>/dev/null")
                                       .arg(selectedUser, period);
 
@@ -1121,7 +1122,7 @@ void MainWindow::pushApply_clicked()
             thumbnailsKiB = sumKiB(helperOut({"clean-thumbnails", "size", selectedUser, thumbsDaysArg},
                                              QuietMode::Yes, kDiskScanTimeoutMs));
         } else if (QFileInfo::exists(thumbsPath)) {
-            thumbnailsKiB = sumKiB(cmdOut(findThumbsCmd, QuietMode::No, nullptr, kDiskScanTimeoutMs));
+            thumbnailsKiB = reclaimableCacheKiB(cmdOut(findThumbsCmd, QuietMode::No, nullptr, kDiskScanTimeoutMs));
         }
         scheduleOpts << "--thumbs" << thumbsDaysArg;
         bool thumbsOk = true;

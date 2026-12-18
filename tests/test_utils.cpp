@@ -40,6 +40,7 @@
 #include "../helperdeadline.h"
 #include "../mainwindow.h"
 #include "../packagemanager.h"
+#include "../cacheusage.h"
 #include "../legacyschedule.h"
 #include "../usernameutils.h"
 
@@ -48,6 +49,7 @@ class TestUtils : public QObject
     Q_OBJECT
 
 private slots:
+    void testCacheHardLinks();
     void testSumKiB_data();
     void testSumKiB();
     void testSumKiB_EmptyInput();
@@ -121,6 +123,29 @@ private slots:
     void testHelperBinary_ReportsFailureExitCodes();
     void testHelperDeadlineStopsDescendants();
 };
+
+void TestUtils::testCacheHardLinks()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    QFile file(dir.filePath("one"));
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    QCOMPARE(file.write(QByteArray(4096, 'x')), 4096);
+    file.close();
+    const auto second = dir.filePath("two");
+    QVERIFY(::link(QFile::encodeName(file.fileName()), QFile::encodeName(second)) == 0);
+    QProcess find;
+    find.start("find", {dir.path(), "-type", "f", "-printf", cacheUsageFormat});
+    QVERIFY(find.waitForFinished());
+    QCOMPARE(find.exitCode(), 0);
+    const auto output = QString::fromLatin1(find.readAllStandardOutput());
+    const auto first = output.section('\n', 0, 0);
+    const auto allocation = first.section(' ', -1).toULongLong();
+    QVERIFY(allocation > 0);
+    QCOMPARE(reclaimableCacheKiB(first), 0ULL);
+    QCOMPARE(reclaimableCacheKiB(output), allocation);
+    QCOMPARE(reclaimableCacheKiB("1:2 2 4\n2:2 2 8\n1:2 2 4\n1:3 1 8\n"), 12ULL);
+}
 
 void TestUtils::testSumKiB_data()
 {

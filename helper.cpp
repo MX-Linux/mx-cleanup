@@ -43,6 +43,7 @@
 #include "helperlib.h"
 #include "helperdeadline.h"
 #include "packagemanager.h"
+#include "cacheusage.h"
 #include "legacyschedule.h"
 #include "usernameutils.h"
 
@@ -527,6 +528,14 @@ struct ProcessResult
 // user's credentials. A direct unprivileged invocation can clean only itself.
 int dispatchUserCleanup(const QString &action, const QStringList &args);
 
+int relayCacheResult(ProcessResult &result, bool isDelete)
+{
+    if (!isDelete) {
+        result.standardOutput = QByteArray::number(reclaimableCacheKiB(QString::fromLatin1(result.standardOutput))) + '\n';
+    }
+    return relayResult(result);
+}
+
 // clean-cache <size|delete> <user> <days>  (days 0 disables the age filter)
 [[nodiscard]] int cmdCleanCache(const QStringList &args)
 {
@@ -548,7 +557,7 @@ int dispatchUserCleanup(const QString &action, const QStringList &args);
     if (isDelete) {
         findArgs << "-delete";
     } else {
-        findArgs << "-printf" << "%k\n";
+        findArgs << "-printf" << cacheUsageFormat;
     }
     const QString find = findBinary();
     if (find.isEmpty()) {
@@ -566,7 +575,7 @@ int dispatchUserCleanup(const QString &action, const QStringList &args);
             result.standardError.clear();
         }
     }
-    return relayResult(result);
+    return relayCacheResult(result, isDelete);
 }
 
 // clean-thumbnails <size|delete> <user> <days>
@@ -586,8 +595,14 @@ int dispatchUserCleanup(const QString &action, const QStringList &args);
     if (days > 0) {
         findArgs << "-atime" << QString("+%1").arg(days) << "-mtime" << QString("+%1").arg(days);
     }
-    findArgs << "-type" << "f" << (isDelete ? QStringList {"-delete"} : QStringList {"-printf", "%k\n"});
-    return runRequiredBinary(findBinary(), "find", findArgs);
+    findArgs << "-type" << "f" << (isDelete ? QStringList {"-delete"} : QStringList {"-printf", cacheUsageFormat});
+    const QString find = findBinary();
+    if (find.isEmpty()) {
+        printError(QStringLiteral("Command is not available: find"));
+        return 127;
+    }
+    auto result = runProcess(find, findArgs);
+    return relayCacheResult(result, isDelete);
 }
 
 // clean-logs <old|all> <size|delete> <days>
