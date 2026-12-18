@@ -156,6 +156,9 @@ set(HEADERS
     usernameutils.h
     packagemanager.h
     helperlib.h
+    helperdeadline.h
+    cacheusage.h
+    legacyschedule.h
 )
 
 set(UI_FILES

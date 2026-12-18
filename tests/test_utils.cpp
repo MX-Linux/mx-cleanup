@@ -22,7 +22,9 @@
 
 #include <pwd.h>
 #include <unistd.h>
+#include <cerrno>
 #include <csignal>
+#include <cstring>
 #include <sys/wait.h>
 
 #include <QCoreApplication>
@@ -133,7 +135,9 @@ void TestUtils::testCacheHardLinks()
     QCOMPARE(file.write(QByteArray(4096, 'x')), 4096);
     file.close();
     const auto second = dir.filePath("two");
-    QVERIFY(::link(QFile::encodeName(file.fileName()), QFile::encodeName(second)) == 0);
+    if (::link(QFile::encodeName(file.fileName()), QFile::encodeName(second)) != 0) {
+        QFAIL(qPrintable(QStringLiteral("link() failed: %1").arg(QString::fromLocal8Bit(std::strerror(errno)))));
+    }
     QProcess find;
     find.start("find", {dir.path(), "-type", "f", "-printf", cacheUsageFormat});
     QVERIFY(find.waitForFinished());
