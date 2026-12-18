@@ -392,66 +392,66 @@
         <location filename="../mainwindow.cpp" line="1038"/>
         <location filename="../mainwindow.cpp" line="1060"/>
         <source>Cache cleanup</source>
-        <translation type="unfinished"/>
+        <translation>Pastrim fshehtine</translation>
     </message>
     <message>
         <location filename="../mainwindow.cpp" line="1090"/>
         <location filename="../mainwindow.cpp" line="1094"/>
         <source>Thumbnail cleanup</source>
-        <translation type="unfinished"/>
+        <translation>Pastrim miniaturash</translation>
     </message>
     <message>
         <location filename="../mainwindow.cpp" line="1115"/>
         <location filename="../mainwindow.cpp" line="1133"/>
         <source>Flatpak cleanup</source>
-        <translation type="unfinished"/>
+        <translation>Pastrim Flatpak-ësh</translation>
     </message>
     <message>
         <location filename="../mainwindow.cpp" line="1169"/>
         <source>Package cache cleanup</source>
-        <translation type="unfinished"/>
+        <translation>Pastrim fshehtine paketash</translation>
     </message>
     <message>
         <location filename="../mainwindow.cpp" line="1195"/>
         <source>Package purge</source>
-        <translation type="unfinished"/>
+        <translation>Spastrim paketash</translation>
     </message>
     <message>
         <location filename="../mainwindow.cpp" line="1221"/>
         <source>Log cleanup</source>
-        <translation type="unfinished"/>
+        <translation>Pastrim regjistri</translation>
     </message>
     <message>
         <location filename="../mainwindow.cpp" line="1258"/>
         <location filename="../mainwindow.cpp" line="1262"/>
         <source>Trash cleanup</source>
-        <translation type="unfinished"/>
+        <translation>Pastrim hedhurinash</translation>
     </message>
     <message>
         <location filename="../mainwindow.cpp" line="1312"/>
         <location filename="../mainwindow.cpp" line="1326"/>
         <source>Save cleanup schedule</source>
-        <translation type="unfinished"/>
+        <translation>Ruaj plan pastrimesh</translation>
     </message>
     <message>
         <location filename="../mainwindow.cpp" line="1329"/>
         <source>Remove previous cleanup schedule</source>
-        <translation type="unfinished"/>
+        <translation>Hiq planin e mëparshëm të pastrimeve</translation>
     </message>
     <message>
         <location filename="../mainwindow.cpp" line="1333"/>
         <source>Save settings</source>
-        <translation type="unfinished"/>
+        <translation>Ruaji rregullimet</translation>
     </message>
     <message>
         <location filename="../mainwindow.cpp" line="1349"/>
         <source>Some cleanup steps failed</source>
-        <translation type="unfinished"/>
+        <translation>Disa hapa pastrimi dështuan</translation>
     </message>
     <message>
         <location filename="../mainwindow.cpp" line="1350"/>
         <source>%1 MiB were freed, but the following steps failed:</source>
-        <translation type="unfinished"/>
+        <translation>U liruan %1 MiB, por dështuan hapat vijues:</translation>
     </message>
     <message>
         <location filename="../mainwindow.cpp" line="1353"/>
@@ -507,28 +507,28 @@
     <message>
         <location filename="../mainwindow.cpp" line="1490"/>
         <source>No privilege elevation tool is available</source>
-        <translation type="unfinished"/>
+        <translation>S’ka mjet rritjeje privilegjesh</translation>
     </message>
     <message>
         <location filename="../mainwindow.cpp" line="1503"/>
         <source>Failed to start the helper process</source>
-        <translation type="unfinished"/>
+        <translation>S’u arrit të niset procesi i ndihmësit</translation>
     </message>
     <message>
         <location filename="../mainwindow.cpp" line="394"/>
         <source>Could not load preferences for %1. Select the account again to retry.</source>
-        <translation type="unfinished"></translation>
+        <translation>S’u ngarkuan dot parapëlqime për %1. Përzgjidheni llogarinë sërish që të riprovohet.</translation>
     </message>
     <message>
         <location filename="../mainwindow.cpp" line="1573"/>
         <location filename="../mainwindow.cpp" line="1603"/>
         <source>Operation timed out. Cleanup may still be running.</source>
-        <translation type="unfinished"></translation>
+        <translation>Veprimit i mbaroi koha. Pastrimi mund të jetë ende duke u kryer.</translation>
     </message>
     <message>
         <location filename="../mainwindow.cpp" line="1526"/>
         <source>Operation timed out</source>
-        <translation type="unfinished"/>
+        <translation>Veprimit i mbaroi koha</translation>
     </message>
     <message>
         <location filename="../mainwindow.cpp" line="1621"/>
@@ -569,7 +569,7 @@
     <message>
         <location filename="../mainwindow.cpp" line="1690"/>
         <source>No valid packages found to remove.</source>
-        <translation type="unfinished"/>
+        <translation>S’u gjetën paketa të vlefshme për heqje.</translation>
     </message>
 </context>
 <context>

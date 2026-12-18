@@ -517,13 +517,13 @@
     <message>
         <location filename="../mainwindow.cpp" line="394"/>
         <source>Could not load preferences for %1. Select the account again to retry.</source>
-        <translation type="unfinished"></translation>
+        <translation>No se pudieron cargar las preferencias de %1. Seleccione la cuenta de nuevo para volver a intentarlo.</translation>
     </message>
     <message>
         <location filename="../mainwindow.cpp" line="1573"/>
         <location filename="../mainwindow.cpp" line="1603"/>
         <source>Operation timed out. Cleanup may still be running.</source>
-        <translation type="unfinished"></translation>
+        <translation>Se agotó el tiempo de espera para la operación. Es posible que el proceso de limpieza aún se esté ejecutando.</translation>
     </message>
     <message>
         <location filename="../mainwindow.cpp" line="1526"/>

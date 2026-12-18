@@ -1,3 +1,18 @@
+mx-cleanup (26.12) mx; urgency=medium
+
+  * Fix purging leftover settings from removed packages
+  * Replace or disable old cleanup schedules and preserve local cron jobs
+  * Keep log cleanup settings intact after upgrades
+  * Use the date each item went into the trash to determine its age
+  * Restrict all-user trash cleanup to each account's own trash folder
+  * Give users ownership of newly created settings folders
+  * Fix space estimates for large caches and hard-linked files
+  * Stop long-running cleanup tasks and warn if they may still be running
+  * Allow authentication in remote sessions and require pkexec
+  * Support --help and --version without a graphical session
+
+ -- Adrian <adrian@mxlinux.org>  Fri, 18 Dec 2026 08:11:48 -0500
+
 mx-cleanup (26.11) mx; urgency=medium
 
   * Fix scheduled cleanups that were saved but never ran on MX Linux and
