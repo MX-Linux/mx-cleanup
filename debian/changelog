@@ -1,3 +1,11 @@
+mx-cleanup (26.12.1) mx; urgency=medium
+
+  * Skip protected packages so manual and scheduled cleanups can still
+    remove leftover settings from other packages
+  * Apply this fix to existing cleanup schedules during the upgrade
+
+ -- Adrian <adrian@mxlinux.org>  Mon, 21 Dec 2026 21:48:19 -0500
+
 mx-cleanup (26.12) mx; urgency=medium
 
   * Fix purging leftover settings from removed packages
