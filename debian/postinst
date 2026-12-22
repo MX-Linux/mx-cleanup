@@ -25,6 +25,16 @@ configure)
             mv -- "$old" "$target"
         done
     done
+    # Older releases embedded the purge pipeline in system or user scripts.
+    # Replace only that exact generated line, preserving local customizations.
+    old_purge="dpkg -l | awk '/^rc/ { print \$2 }' | xargs -r apt-get purge -y"
+    for script in /usr/bin/mx-cleanup-system-script /usr/bin/mx-cleanup-script /usr/bin/mx-cleanup-script.* \
+        /etc/cron.daily/mx-cleanup* /etc/cron.weekly/mx-cleanup* /etc/cron.monthly/mx-cleanup*; do
+        [ -f "$script" ] && [ ! -L "$script" ] || continue
+        grep -Fxq '# This file was created by MX Cleanup' "$script" || continue
+        grep -Fxq "$old_purge" "$script" || continue
+        sed -i "s#^${old_purge}\$#/usr/libexec/mx-cleanup/helper purge-residual#" "$script"
+    done
     ;;
 esac
 

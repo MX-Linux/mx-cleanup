@@ -390,7 +390,7 @@ QString generateSystemScript(const ScheduleOptions &opts)
         if (!apt.isEmpty()) {
             apt += '\n';
         }
-        apt += QStringLiteral("dpkg -l | awk '/^rc/ { print $2 }' | xargs -r apt-get purge -y");
+        apt += shellQuote(QStringLiteral(HELPER_PATH)) + " purge-residual";
     }
     if (!apt.isEmpty()) {
         parts << apt;

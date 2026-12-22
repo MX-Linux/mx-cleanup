@@ -39,6 +39,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QProcess>
+#include <QProcessEnvironment>
 
 #include "helperlib.h"
 #include "helperdeadline.h"
@@ -105,11 +106,15 @@ struct ProcessResult
 }
 
 [[nodiscard]] ProcessResult runProcess(const QString &program, const QStringList &args,
-                                       const QByteArray &input = {})
+                                       const QByteArray &input = {},
+                                       const QProcessEnvironment &environment = {})
 {
     ProcessResult result;
 
     QProcess process;
+    if (!environment.isEmpty()) {
+        process.setProcessEnvironment(environment);
+    }
     process.start(program, args, input.isEmpty() ? QIODevice::ReadOnly : QIODevice::ReadWrite);
     if (!process.waitForStarted()) {
         result.standardError = QString("Failed to start %1").arg(program).toUtf8();
@@ -170,6 +175,83 @@ struct ProcessResult
         }
     }
     return runRequiredBinary(aptGetBinary(), "apt-get", QStringList {"purge", "-y", "--"} + packages);
+}
+
+// APT can flag packages as essential in the repository even when dpkg
+// doesn't. Split only on that specific refusal, before making any changes.
+[[nodiscard]] int screenResidualPackages(const QStringList &patterns, QStringList &safe)
+{
+    // Some translations localize even the option name in APT's diagnostic.
+    auto environment = QProcessEnvironment::systemEnvironment();
+    environment.insert("LC_ALL", "C");
+    const auto result = runProcess(aptGetBinary(), QStringList {"-s", "purge", "-y", "--"} + patterns,
+                                   {}, environment);
+    if (!result.started || result.exitStatus != QProcess::NormalExit) {
+        return relayResult(result);
+    }
+    if (result.exitCode == 0) {
+        safe += patterns;
+        return 0;
+    }
+    if (!result.standardError.contains("--allow-remove-essential")) {
+        return relayResult(result);
+    }
+    if (patterns.size() == 1) {
+        return 0;
+    }
+    const auto middle = patterns.size() / 2;
+    const int status = screenResidualPackages(patterns.mid(0, middle), safe);
+    return status == 0 ? screenResidualPackages(patterns.mid(middle), safe) : status;
+}
+
+[[nodiscard]] int cmdPurgeResidual(bool simulate)
+{
+    const auto query = runProcess(
+        "/usr/bin/dpkg-query", {"-W", R"(-f=${db:Status-Abbrev}\t${Package}\t${Architecture}\t${Essential}\t${Protected}\t${Important}\n)"});
+    if (!query.started || query.exitStatus != QProcess::NormalExit || query.exitCode != 0) {
+        return relayResult(query);
+    }
+    QStringList patterns;
+    QString nativeArch;
+    for (const auto &line : query.standardOutput.split('\n')) {
+        const auto fields = line.split('\t');
+        if (fields.size() != 6 || fields[0] != "rc " || fields[1] == "apt" || fields[3] != "no"
+            || (!fields[4].isEmpty() && fields[4] != "no") || (!fields[5].isEmpty() && fields[5] != "no")) {
+            continue;
+        }
+        const QString name = QString::fromLatin1(fields[1]);
+        QString arch = QString::fromLatin1(fields[2]);
+        // APT indexes Architecture: all packages under the native architecture.
+        if (arch == "all") {
+            if (nativeArch.isEmpty()) {
+                const auto dpkg = runProcess("/usr/bin/dpkg", {"--print-architecture"});
+                if (!dpkg.started || dpkg.exitStatus != QProcess::NormalExit || dpkg.exitCode != 0) {
+                    return relayResult(dpkg);
+                }
+                nativeArch = QString::fromLatin1(dpkg.standardOutput.trimmed());
+            }
+            arch = nativeArch;
+        }
+        if (!validPackageName(name + ':' + arch)) {
+            printError(QStringLiteral("Invalid residual package"));
+            return 1;
+        }
+        // Recheck the state under APT's lock in case of a concurrent reinstall.
+        patterns << QString("?and(?config-files,?exact-name(%1),?architecture(%2))").arg(name, arch);
+    }
+    if (patterns.isEmpty()) {
+        return 0;
+    }
+    QStringList safe;
+    const int status = screenResidualPackages(patterns, safe);
+    if (status != 0 || safe.isEmpty()) {
+        return status;
+    }
+    QStringList args {"purge", "-y", "--"};
+    if (simulate) {
+        args.prepend("-s");
+    }
+    return runRequiredBinary(aptGetBinary(), "apt-get", args + safe);
 }
 
 // read-settings <user>: print the user's mx-cleanup settings file to stdout
@@ -804,6 +886,9 @@ static int runHelper(int argc, char *argv[])
     if (action == "check") {
         return cmdCheck();
     }
+    if (action == "purge-residual" && (args.isEmpty() || args == QStringList {"--simulate"})) {
+        return cmdPurgeResidual(!args.isEmpty());
+    }
     if (action == "purge-packages") {
         return cmdPurgePackages(args);
     }
@@ -852,7 +937,8 @@ int main(int argc, char *argv[])
 {
     const QByteArray action = argc > 1 ? argv[1] : "";
     // Never interrupt a package-manager transaction.
-    if (action == "purge-packages" || action == "clean-package-cache" || action == "flatpak-cleanup-user") {
+    if (action == "purge-packages" || action == "purge-residual" || action == "clean-package-cache"
+        || action == "flatpak-cleanup-user") {
         return runHelper(argc, argv);
     }
     const bool diskScan = action.startsWith("clean-") || action == "dir-size";

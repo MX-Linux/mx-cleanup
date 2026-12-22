@@ -665,7 +665,8 @@ void TestUtils::testGenerateSystemScript_Purge()
     opts.purge = true;
 
     const QString script = generateSystemScript(opts);
-    QVERIFY(script.contains("dpkg -l | awk '/^rc/ { print $2 }' | xargs -r apt-get purge -y"));
+    QVERIFY(script.contains(QStringLiteral(HELPER_PATH) + "' purge-residual"));
+    QVERIFY(!script.contains("apt-get purge"));
 }
 
 void TestUtils::testTrashDeletionDate()

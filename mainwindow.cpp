@@ -525,7 +525,8 @@ bool MainWindow::loadSystemScriptOptions(const QString &legacyFallbackContent)
     } else {
         ui->groupBoxApt->setChecked(false);
     }
-    ui->checkPurge->setChecked(!isArchLinux && content.contains("apt-get purge"));
+    ui->checkPurge->setChecked(!isArchLinux && (content.contains("apt-get purge")
+                                              || content.contains(" purge-residual")));
 
     static const QRegularExpression logCommand(R"(^find /var/log [^\n]*)", QRegularExpression::MultilineOption);
     const QString logLine = logCommand.match(content).captured();
@@ -1221,20 +1222,9 @@ void MainWindow::pushApply_clicked()
 
     if (!isArchLinux && ui->checkPurge->isChecked()) {
         quint64 before_size = helperDuSize("dpkg-info", {}, QuietMode::Yes);
-        const QStringList residualPackages
-            = cmdOut("dpkg-query -W -f='${db:Status-Abbrev}\t${binary:Package}\n'", QuietMode::Yes)
-                                                 .split('\n', Qt::SkipEmptyParts);
-        QStringList packagesToPurge;
-        for (const QString &line : residualPackages) {
-            const auto fields = line.split('\t');
-            if (fields.size() == 2 && fields.first().trimmed() == "rc") {
-                packagesToPurge << fields.last();
-            }
-        }
-
         bool purgeOk = true;
-        if (!ui->radioReboot->isChecked() && !packagesToPurge.isEmpty()) {
-            purgeOk = runOp(tr("Package purge"), QStringList {"purge-packages"} + packagesToPurge, kNoTimeoutMs);
+        if (!ui->radioReboot->isChecked()) {
+            purgeOk = runOp(tr("Package purge"), {"purge-residual"}, kNoTimeoutMs);
         }
 
         quint64 after_size = helperDuSize("dpkg-info", {}, QuietMode::Yes);

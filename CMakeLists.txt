@@ -320,6 +320,10 @@ if(BUILD_TESTS)
     add_test(NAME test_utils COMMAND test_mx-cleanup)
     find_package(Python3 QUIET COMPONENTS Interpreter)
     if(Python3_Interpreter_FOUND)
+        if(EXISTS "/usr/bin/apt-get" AND EXISTS "/usr/bin/dpkg-query")
+            add_test(NAME test_purge_residual
+                COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/test_purge_residual.py $<TARGET_FILE:helper>)
+        endif()
         add_test(NAME test_schedule_migration
             COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/test_schedule_migration.py)
     endif()

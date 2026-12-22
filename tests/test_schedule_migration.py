@@ -34,6 +34,38 @@ class ScheduleMigration(unittest.TestCase):
                 self.assertEqual(remaining, ["mx-cleanup-report"] * 4)
                 self.assertFalse(list(scripts.iterdir()))
 
+    def test_purge_upgrade(self):
+        repo = pathlib.Path(__file__).resolve().parents[1]
+        with tempfile.TemporaryDirectory() as root:
+            root = pathlib.Path(root)
+            old = "dpkg -l | awk '/^rc/ { print $2 }' | xargs -r apt-get purge -y"
+            new = "/usr/libexec/mx-cleanup/helper purge-residual"
+            header = "#!/bin/sh\n# This file was created by MX Cleanup\n"
+            scripts = [root / path for path in (
+                "usr/bin/mx-cleanup-system-script", "usr/bin/mx-cleanup-script",
+                "usr/bin/mx-cleanup-script.alice", "etc/cron.daily/mx-cleanup.alice")]
+            for script in scripts:
+                script.parent.mkdir(parents=True, exist_ok=True)
+                script.write_text(header + old + "\n" + old + " # customized\n")
+                script.chmod(0o750)
+            unrelated = root / "usr/bin/mx-cleanup-script.bob"
+            unrelated.write_text(old + "\n")
+            target = root / "target"
+            target.write_text(header + old + "\n")
+            link = root / "usr/bin/mx-cleanup-script.link"
+            link.symlink_to(target)
+            hook = (repo / "debian/postinst").read_text()
+            hook = hook.replace("/etc/cron.", f"{root}/etc/cron.").replace("/usr/bin/", f"{root}/usr/bin/")
+            for _ in range(2):
+                subprocess.run(["sh", "-c", hook, "postinst", "configure"], check=True)
+            scripts[-1] = scripts[-1].with_name("mx-cleanup-alice")
+            for script in scripts:
+                self.assertEqual(script.read_text(), header + new + "\n" + old + " # customized\n")
+                self.assertEqual(script.stat().st_mode & 0o777, 0o750)
+            self.assertEqual(unrelated.read_text(), old + "\n")
+            self.assertTrue(link.is_symlink())
+            self.assertEqual(target.read_text(), header + old + "\n")
+
     def test_upgrade_and_removal(self):
         repo = pathlib.Path(__file__).resolve().parents[1]
         with tempfile.TemporaryDirectory() as root:
@@ -60,10 +92,8 @@ class ScheduleMigration(unittest.TestCase):
             def run_hook(name, argument):
                 text = (repo / "debian" / name).read_text()
                 text = text.replace("/etc/cron.", f"{root}/etc/cron.")
-                # Only postrm deletes scripts; postinst matches literal references.
-                if name == "postrm":
-                    text = text.replace("/usr/bin/", f"{root}/usr/bin/")
-                    text = text.replace(f"^@reboot root {root}/usr/bin/", "^@reboot root /usr/bin/")
+                text = text.replace("/usr/bin/", f"{root}/usr/bin/")
+                text = text.replace(f"^@reboot root {root}/usr/bin/", "^@reboot root /usr/bin/")
                 subprocess.run(["sh", "-c", text, name, argument], check=True)
 
             run_hook("postinst", "configure")
