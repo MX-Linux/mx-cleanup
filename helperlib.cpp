@@ -336,10 +336,8 @@ QString generateUserScript(const ScheduleOptions &opts)
     QStringList parts;
     const QString asUser = QString("runuser -u %1 -- ").arg(shellQuote(opts.user));
     if (opts.cacheDays >= 0) {
-        const QString cachePath = "/home/" + opts.user + "/.cache";
-        parts << asUser + QString("find %1 -mindepth 1 ! -path %2%3 -type f -delete 2>/dev/null")
-                     .arg(shellQuote(cachePath), shellQuote(cachePath + "/thumbnails*"),
-                          cacheAge(opts.cacheDays));
+        parts << QString("%1 clean-cache delete %2 %3")
+                     .arg(shellQuote(QStringLiteral(HELPER_PATH)), shellQuote(opts.user), QString::number(opts.cacheDays));
     }
     if (opts.thumbsDays >= 0) {
         const QString thumbsPath = "/home/" + opts.user + "/.cache/thumbnails";

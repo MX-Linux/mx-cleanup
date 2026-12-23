@@ -709,14 +709,22 @@ bool MainWindow::scriptCleansThumbnails(const QString &content)
     return re.match(content).hasMatch();
 }
 
+static const QRegularExpression helperCacheLine(R"( clean-cache delete '[^']+' (\d+)$)",
+                                               QRegularExpression::MultilineOption);
+
 bool MainWindow::scriptCleansCache(const QString &content)
 {
     static const QRegularExpression re(R"(find '?/home/[^/]+/\.cache('|\s|/\*))");
-    return re.match(content).hasMatch();
+    return helperCacheLine.match(content).hasMatch() || re.match(content).hasMatch();
 }
 
 int MainWindow::scriptCacheAgeDays(const QString &content)
 {
+    const auto helperMatch = helperCacheLine.match(content);
+    if (helperMatch.hasMatch()) {
+        const int days = helperMatch.captured(1).toInt();
+        return days > 0 ? days : -1;
+    }
     static const QRegularExpression re(R"(\.cache.*-atime \+([0-9]+))");
     const QRegularExpressionMatch match = re.match(content);
     return match.hasMatch() ? match.captured(1).toInt() : -1;
@@ -1060,49 +1068,11 @@ void MainWindow::pushApply_clicked()
     if (ui->checkCache->isChecked()) {
         const int cacheDays = ui->radioSaferCache->isChecked() ? ui->spinCache->value() : 0;
         const QString cacheDaysArg = QString::number(cacheDays);
-        const QString cachePath = QString("/home/%1/.cache").arg(selectedUser);
-        QString period = cacheDays > 0 ? QString(" -atime +%1 -mtime +%1").arg(cacheDays) : QString();
-        QString findCmd = QString("find /home/%1/.cache -mindepth 1 ! -path '/home/%1/.cache/thumbnails*'%2 -type f "
-                                  "-printf '%3'")
-                              .arg(selectedUser, period, cacheUsageFormat);
-        quint64 cacheKiB {};
-        if (elevate) {
-            cacheKiB = sumKiB(
-                helperOut({"clean-cache", "size", selectedUser, cacheDaysArg}, QuietMode::Yes, kDiskScanTimeoutMs));
-        } else {
-            cacheKiB = reclaimableCacheKiB(cmdOut(findCmd, QuietMode::No, nullptr, kDiskScanTimeoutMs));
-        }
-
+        const quint64 cacheKiB = sumKiB(
+            helperOut({"clean-cache", "size", selectedUser, cacheDaysArg}, QuietMode::Yes, kDiskScanTimeoutMs));
         scheduleOpts << "--cache" << cacheDaysArg;
-        bool cacheOk = true;
-        if (!ui->radioReboot->isChecked()) {
-            if (elevate) {
-                cacheOk = runOp(tr("Cache cleanup"), {"clean-cache", "delete", selectedUser, cacheDaysArg});
-            } else {
-                const QString output = cmdOut(QString("find /home/%1/.cache -mindepth 1 ! -path '/home/%1/.cache/thumbnails*'%2 -type f -delete")
-                                                   .arg(selectedUser, period),
-                                               QuietMode::No, &cacheOk, kDiskScanTimeoutMs);
-                // Flatpak may leave a directory owned by its sandbox helper in
-                // the user's cache.  It cannot be traversed by the user, but
-                // must not make unrelated cache cleanup appear to have failed.
-                if (!cacheOk && !output.isEmpty()) {
-                    const QString ignoredPath = cachePath + "/.flatpak-helper";
-                    bool onlyIgnoredErrors = true;
-                    for (const QString &line : output.split('\n', Qt::SkipEmptyParts)) {
-                        if (!line.contains(ignoredPath)) {
-                            onlyIgnoredErrors = false;
-                            break;
-                        }
-                    }
-                    if (onlyIgnoredErrors) {
-                        cacheOk = true;
-                    }
-                }
-                if (!cacheOk) {
-                    failures << tr("Cache cleanup");
-                }
-            }
-        }
+        const bool cacheOk = ui->radioReboot->isChecked()
+                             || runOp(tr("Cache cleanup"), {"clean-cache", "delete", selectedUser, cacheDaysArg});
         if (cacheOk) {
             addToTotal("cache", cacheKiB);
         }
@@ -1513,7 +1483,8 @@ bool MainWindow::helperProc(const QStringList &helperArgs, QuietMode quiet, QStr
         programArgs << "--deadline-ms" << QString::number(deadline.deadline());
     }
 
-    if (getuid() == 0) {
+    const bool ownCache = helperArgs.value(0) == "clean-cache" && helperArgs.value(2) == currentUser;
+    if (getuid() == 0 || ownCache) {
         proc.start(helper, programArgs);
     } else {
         QString elevate;

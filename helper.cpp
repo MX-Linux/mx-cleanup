@@ -631,31 +631,29 @@ int relayCacheResult(ProcessResult &result, bool isDelete)
     if (!QFileInfo::exists(cachePath)) {
         return 0;
     }
-    QStringList findArgs {cachePath, "-mindepth", "1", "!", "-path", cachePath + "/thumbnails*"};
-    if (days > 0) {
-        findArgs << "-atime" << QString("+%1").arg(days) << "-mtime" << QString("+%1").arg(days);
-    }
-    findArgs << "-type" << "f";
-    if (isDelete) {
-        findArgs << "-delete";
-    } else {
-        findArgs << "-printf" << cacheUsageFormat;
-    }
+    const auto findArgs = cacheFindArgs(cachePath, isDelete, days);
     const QString find = findBinary();
     if (find.isEmpty()) {
         printError(QStringLiteral("Command is not available: find"));
         return 127;
     }
     auto result = runProcess(find, findArgs);
-    // Flatpak owns this private subtree on some desktops. Match the GUI's
-    // treatment of find errors there, while preserving all other failures.
+    // find -delete traverses even excluded subtrees. Ignore diagnostics
+    // confined to Flatpak's private directory or separately handled AUR caches.
     if (result.started && result.exitStatus == QProcess::NormalExit && result.exitCode == 1) {
-        const QByteArray ignored = QFile::encodeName(cachePath + "/.flatpak-helper");
+        const auto root = QFile::encodeName(cachePath);
         const auto errors = result.standardError.trimmed().split('\n');
-        if (std::all_of(errors.cbegin(), errors.cend(), [&](const auto &line) { return line.contains(ignored); })) {
+        if (std::all_of(errors.cbegin(), errors.cend(), [&](const auto &line) {
+                return line.contains(root + "/.flatpak-helper") || line.contains(root + "/paru/")
+                       || line.contains(root + "/yay/");
+            })) {
             result.exitCode = 0;
             result.standardError.clear();
         }
+    }
+    if (result.started && result.exitStatus == QProcess::NormalExit
+        && !cleanAurCaches(cachePath, isDelete, days, result.standardOutput)) {
+        result.exitCode = 1;
     }
     return relayCacheResult(result, isDelete);
 }

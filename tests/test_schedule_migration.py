@@ -34,6 +34,45 @@ class ScheduleMigration(unittest.TestCase):
                 self.assertEqual(remaining, ["mx-cleanup-report"] * 4)
                 self.assertFalse(list(scripts.iterdir()))
 
+    def test_cache_upgrade(self):
+        repo = pathlib.Path(__file__).resolve().parents[1]
+        for hook in ("debian/postinst", "arch/mx-cleanup.install", "mx-cleanup.install"):
+            if not (repo / hook).exists():
+                continue
+            with self.subTest(hook=hook), tempfile.TemporaryDirectory() as root:
+                root = pathlib.Path(root)
+                header = "#!/bin/sh\n# This file was created by MX Cleanup\n"
+                prefix = "find '/home/alice/.cache' -mindepth 1 ! -path '/home/alice/.cache/thumbnails*'"
+                suffix = " -type f -delete 2>/dev/null\n"
+                aged = "runuser -u 'alice' -- " + prefix + " -atime +2 -mtime +2" + suffix
+                custom = prefix + " -atime +3 -mtime +4" + suffix
+                daily = root / "etc/cron.daily/mx-cleanup-alice"
+                daily.parent.mkdir(parents=True)
+                legacy = prefix.replace("'/home/alice/.cache'", "/home/alice/.cache")
+                older = "".join(legacy + age + " -delete" + redirect + "\n"
+                                for redirect in ("", " 2>/dev/null")
+                                for age in ("", " -atime +5 -mtime +5"))
+                daily.write_text(header + aged + custom + older)
+                reboot = root / "usr/bin/mx-cleanup-script.alice"
+                reboot.parent.mkdir(parents=True)
+                reboot.write_text(header + prefix + suffix)
+                local = daily.with_name("mx-cleanup-local")
+                local.write_text(aged)
+                hook_text = (repo / hook).read_text().replace("/etc/cron.", f"{root}/etc/cron.")
+                hook_text = hook_text.replace("/usr/bin/", f"{root}/usr/bin/")
+                if hook == "debian/postinst":
+                    helper = "/usr/libexec/mx-cleanup/helper"
+                else:
+                    helper = "/usr/lib/mx-cleanup/helper"
+                    hook_text += "\npost_upgrade\n"
+                for _ in range(2):
+                    subprocess.run(["sh", "-ec", hook_text, hook, "configure"], check=True)
+                command = f"'{helper}' clean-cache delete 'alice' "
+                migrated = (command + "0\n" + command + "5\n") * 2
+                self.assertEqual(daily.read_text(), header + command + "2\n" + custom + migrated)
+                self.assertEqual(reboot.read_text(), header + command + "0\n")
+                self.assertEqual(local.read_text(), aged)
+
     def test_purge_upgrade(self):
         repo = pathlib.Path(__file__).resolve().parents[1]
         with tempfile.TemporaryDirectory() as root:

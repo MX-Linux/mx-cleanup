@@ -52,6 +52,8 @@ class TestUtils : public QObject
 
 private slots:
     void testCacheHardLinks();
+    void testAurCache();
+    void testAurCacheRecovery();
     void testSumKiB_data();
     void testSumKiB();
     void testSumKiB_EmptyInput();
@@ -149,6 +151,115 @@ void TestUtils::testCacheHardLinks()
     QCOMPARE(reclaimableCacheKiB(first), 0ULL);
     QCOMPARE(reclaimableCacheKiB(output), allocation);
     QCOMPARE(reclaimableCacheKiB("1:2 2 4\n2:2 2 8\n1:2 2 4\n1:3 1 8\n"), 12ULL);
+}
+
+void TestUtils::testAurCache()
+{
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    const QString cache = tmp.filePath(".cache");
+    const QString proc = tmp.filePath("proc");
+    const QString paru = cache + "/paru/clone/chrome";
+    const QString yay = cache + "/yay/example";
+    const QString outside = tmp.filePath("outside");
+    QDir dir;
+    QVERIFY(dir.mkpath(proc + "/42"));
+    const auto write = [&](const QString &path, const QByteArray &data, int age) {
+        QVERIFY(dir.mkpath(QFileInfo(path).path()));
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        QCOMPARE(file.write(data), data.size());
+        QVERIFY(file.flush());
+        const auto date = QDateTime::currentDateTime().addDays(-age);
+        QVERIFY(file.setFileTime(date, QFileDevice::FileAccessTime));
+        QVERIFY(file.setFileTime(date, QFileDevice::FileModificationTime));
+    };
+    for (const auto &pkg : {paru, yay}) {
+        write(pkg + "/.git/HEAD", "ref: refs/heads/master", 5);
+        write(pkg + "/PKGBUILD", "pkgname=test", 5);
+    }
+    write(yay + "/src/local-edit", "keep", 1);
+    write(cache + "/regular", "old", 5);
+    write(cache + "/yay/state.json", "state", 5);
+    write(cache + "/paru/config", "state", 5);
+    write(outside + "/PKGBUILD", "outside", 5);
+    QVERIFY(QFile::link(outside, cache + "/yay/link"));
+
+    QProcess find;
+    find.start("find", cacheFindArgs(cache, true, 0));
+    QVERIFY(find.waitForFinished());
+    QCOMPARE(find.exitCode(), 0);
+    QVERIFY(!QFile::exists(cache + "/regular"));
+    QByteArray usage;
+    QVERIFY(cleanAurCaches(cache, false, 2, usage, proc));
+    QCOMPARE(usage.count('\n'), 2);
+    QVERIFY(reclaimableCacheKiB(QString::fromLatin1(usage)) > 0);
+    QVERIFY(QFile::exists(paru + "/.git/HEAD"));
+    for (const auto &name : {"paru", "yay", "makepkg", "bash"}) {
+        write(proc + "/42/comm", name, 0);
+        write(proc + "/42/cmdline", QByteArrayLiteral("bash\0/usr/bin/makepkg\0"), 0);
+        QByteArray skipped;
+        QVERIFY(cleanAurCaches(cache, false, 0, skipped, proc));
+        QVERIFY(skipped.isEmpty());
+        QVERIFY(cleanAurCaches(cache, true, 0, skipped, proc));
+        QVERIFY(QFile::exists(paru + "/.git/HEAD"));
+        QVERIFY(QFile::exists(yay + "/.git/HEAD"));
+    }
+    QVERIFY(QFile::remove(proc + "/42/comm"));
+    QVERIFY(cleanAurCaches(cache, true, 2, usage, proc));
+    QVERIFY(!dir.exists(paru));
+    QVERIFY(dir.exists(cache + "/paru/clone"));
+    QVERIFY(QFile::exists(yay + "/.git/HEAD"));
+    QVERIFY(QFile::link(outside, yay + "/src/link"));
+    QVERIFY(cleanAurCaches(cache, true, 0, usage, proc));
+    QVERIFY(!dir.exists(yay));
+    QVERIFY(QFile::exists(cache + "/yay/state.json"));
+    QVERIFY(QFile::exists(cache + "/paru/config"));
+    QVERIFY(QFile::exists(outside + "/PKGBUILD"));
+    QVERIFY(QFile::link(outside, cache + "/yay/other"));
+    QVERIFY(dir.rename(cache + "/yay", cache + "/old"));
+    QVERIFY(QFile::link(cache + "/old", cache + "/yay"));
+    write(cache + "/old/test/PKGBUILD", "keep", 5);
+    QVERIFY(cleanAurCaches(cache, true, 0, usage, proc));
+    QVERIFY(QFile::exists(cache + "/old/test/PKGBUILD"));
+}
+
+void TestUtils::testAurCacheRecovery()
+{
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    QDir dir;
+    const auto cache = tmp.filePath(".cache");
+    const auto base = cache + "/yay/";
+    const auto proc = tmp.filePath("proc");
+    const auto leftover = base + ".mx-cleanup-1234567890abcdef1234567890abcdef";
+    const auto hidden = base + ".mx-cleanup-other";
+    const auto blocked = base + "blocked";
+    const auto readonly = base + "readonly";
+    QVERIFY(dir.mkpath(proc));
+    for (const auto &path : {leftover, hidden, blocked, readonly}) {
+        QVERIFY(dir.mkpath(path + "/pkg"));
+        QFile file(path + "/pkg/file");
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        QCOMPARE(file.write("test"), 4);
+        if (path != leftover) {
+            QVERIFY(dir.mkpath(path + "/.git"));
+        }
+    }
+    const auto noWrite = QFileDevice::ReadOwner | QFileDevice::ExeOwner;
+    QVERIFY(QFile::setPermissions(readonly + "/pkg", noWrite));
+    QVERIFY(QFile::setPermissions(blocked + "/pkg", QFileDevice::ExeOwner));
+    QByteArray usage;
+    QVERIFY(cleanAurCaches(cache, false, 5, usage, proc));
+    QCOMPARE(usage.count('\n'), 1); // Only the already detached package
+    QVERIFY(cleanAurCaches(cache, true, 0, usage, proc));
+    QVERIFY(!dir.exists(leftover));
+    QVERIFY(!dir.exists(readonly));
+    QVERIFY(dir.exists(hidden));
+    if (geteuid() != 0) {
+        QVERIFY(dir.exists(blocked + "/.git"));
+        QVERIFY(QFile::setPermissions(blocked + "/pkg", noWrite | QFileDevice::WriteOwner));
+    }
 }
 
 void TestUtils::testSumKiB_data()
@@ -547,9 +658,8 @@ void TestUtils::testGenerateUserScript_Cache()
 
     const QString script = generateUserScript(opts);
     QVERIFY(script.startsWith("#!/bin/sh\n"));
-    QVERIFY(script.contains("runuser -u 'alice' -- find '/home/alice/.cache' -mindepth 1"));
-    QVERIFY(script.contains("-atime +5 -mtime +5"));
-    QVERIFY(script.contains("-delete"));
+    QVERIFY(script.contains("clean-cache delete 'alice' 5"));
+    QVERIFY(!script.contains("find "));
 }
 
 void TestUtils::testGenerateUserScript_NoAgeFilter()
@@ -559,7 +669,7 @@ void TestUtils::testGenerateUserScript_NoAgeFilter()
     opts.cacheDays = 0;
 
     const QString script = generateUserScript(opts);
-    QVERIFY(script.contains("runuser -u 'alice' -- find '/home/alice/.cache' -mindepth 1"));
+    QVERIFY(script.contains("clean-cache delete 'alice' 0"));
     QVERIFY(!script.contains("-atime"));
 }
 
@@ -588,7 +698,7 @@ void TestUtils::testGenerateUserScript_UnicodeUser()
     opts.flatpak = true;
 
     const QString script = generateUserScript(opts);
-    QVERIFY(script.contains(QStringLiteral("'/home/иван/.cache'")));
+    QVERIFY(script.contains(QStringLiteral("clean-cache delete 'иван' 5")));
     QVERIFY(script.contains(QStringLiteral("'/home/иван/.cache/thumbnails'")));
     QVERIFY(script.contains(QStringLiteral("clean-trash delete 'иван' 3")));
     QVERIFY(script.contains(QStringLiteral("runuser -u 'иван'")));

@@ -20,7 +20,9 @@
 
 <ul>
 <li><b>Free Disk Space for User</b> – choose the user whose files are cleaned with <b>Select user</b>.</li>
-<li><b>Clean Folders</b> – cleans the user's Cache and Thumbnails folders, either files not accessed for a chosen time or all of them (potentially dangerous).</li>
+<li><b>Clean Folders</b> – cleans the user's Cache and Thumbnails folders, either files not accessed for a chosen time or all of them (potentially dangerous).
+<p>In the default paru and yay caches, MX Cleanup removes a package’s entire build directory only when all its files qualify. This includes local changes. Save any edits outside the cache.</p>
+<p>MX Cleanup skips AUR cleanup when it detects paru, yay or makepkg running. It also skips individual packages with unreadable directories or nested mounts, even in All mode.</p></li>
 <li><b>Delete Logs</b> – deletes old (rotated) logs, which end in .gz, .old or a number such as .1, or all logs. <b>Logs older than</b> limits this to logs older than the chosen age.</li>
 <li><b>Clear APT Cache</b> – deletes old package files, which are ones that can no longer be downloaded from the repositories, or all cached package files.</li>
 <li><b>Clean Flatpak</b> – removes Flatpak runtimes that are no longer used by any installed application.</li>

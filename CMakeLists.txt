@@ -144,6 +144,7 @@ set(SOURCES
 set(HELPER_SOURCES
     helperdeadline.cpp
     helper.cpp
+    aurcache.cpp
     helperlib.cpp
     trash.cpp
     packagemanager.cpp
@@ -297,6 +298,7 @@ if(BUILD_TESTS)
 
     add_executable(test_mx-cleanup
         tests/test_utils.cpp
+        aurcache.cpp
         helperdeadline.cpp
         mainwindow.cpp
         about.cpp

@@ -60,6 +60,9 @@ struct ScheduleOptions
 
 void writeAndFlush(FILE *stream, const QByteArray &data);
 void printError(const QString &message);
+[[nodiscard]] QStringList cacheFindArgs(const QString &cachePath, bool remove, int days);
+[[nodiscard]] bool cleanAurCaches(const QString &cachePath, bool remove, int days, QByteArray &usage,
+                                  const QString &procRoot = QStringLiteral("/proc"));
 [[nodiscard]] bool cleanTrashItems(const QString &trashDir, bool remove, int days, quint64 *sizeKiB);
 
 [[nodiscard]] bool lookupUser(const QString &user, UserInfo *info = nullptr);
